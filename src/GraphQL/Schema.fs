@@ -5,6 +5,7 @@ open HotChocolate
 open HotChocolate.Types
 open Infrastructure
 open Domain
+open Domain.QueryHelpers
 
 /// GraphQL schema configuration
 module Schema =
@@ -15,7 +16,9 @@ module Schema =
             .AddGraphQLServer()
             .AddQueryType<QueryResolvers>()
             .AddMutationType<MutationResolvers>()
-            .AddType<AuthorType>()
+            .AddType<AuthorTypeExtensions>()
+            .AddType<BookTypeExtensions>()
+            .AddType<CategoryTypeExtensions>()
             .AddType<CategoryType>()
             .AddType<BookType>()
             .AddType<LendingRecordType>()

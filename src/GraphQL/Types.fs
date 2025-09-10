@@ -1,37 +1,85 @@
 namespace GraphQL
 
 open System
+open System.Threading.Tasks
 open HotChocolate
 open HotChocolate.Types
 open Domain
 open Domain.QueryHelpers
+open Shared
 
-/// GraphQL Author type
-[<ObjectType("Author")>]
-type AuthorType() =
-    [<GraphQLName("id")>]
-    member _.Id(author: AuthorDto) = author.Id
+/// GraphQL Author type extensions for nested resolvers
+[<ExtendObjectType("AuthorDto")>]
+type AuthorTypeExtensions() =
+    /// Nested resolver for books by this author
+    [<GraphQLName("books")>]
+    member _.Books([<Parent>] author: AuthorDto, [<Service>] queryHandlers: QueryHandlers) : Task<BookDto list> = 
+        async {
+            match Guid.TryParse(author.Id) with
+            | true, guid ->
+                let! books = queryHandlers.HandleGetBooksByAuthor({ AuthorId = AuthorId guid })
+                return books |> List.map bookToDto
+            | false, _ -> return []
+        } |> Async.StartAsTask
+
+/// GraphQL Book type extensions for nested resolvers
+[<ExtendObjectType("BookDto")>]
+type BookTypeExtensions() =
+    /// Nested resolver for authors of this book
+    [<GraphQLName("authors")>]
+    member _.Authors([<Parent>] book: BookDto, [<Service>] queryHandlers: QueryHandlers) : Task<AuthorDto list> = 
+        async {
+            let authorTasks = 
+                book.AuthorIds 
+                |> List.map (fun authorId ->
+                    async {
+                        match Guid.TryParse(authorId) with
+                        | true, guid ->
+                            let! result = queryHandlers.HandleGetAuthorById({ Id = AuthorId guid })
+                            match result with
+                            | Ok author -> return Some (authorToDto author)
+                            | Error _ -> return None
+                        | false, _ -> return None
+                    })
+            
+            let! authors = Async.Parallel authorTasks
+            return authors |> Array.choose id |> Array.toList
+        } |> Async.StartAsTask
     
-    [<GraphQLName("firstName")>]
-    member _.FirstName(author: AuthorDto) = author.FirstName
-    
-    [<GraphQLName("lastName")>]
-    member _.LastName(author: AuthorDto) = author.LastName
-    
-    [<GraphQLName("fullName")>]
-    member _.FullName(author: AuthorDto) = author.FullName
-    
-    [<GraphQLName("email")>]
-    member _.Email(author: AuthorDto) = author.Email
-    
-    [<GraphQLName("biography")>]
-    member _.Biography(author: AuthorDto) = author.Biography
-    
-    [<GraphQLName("birthDate")>]
-    member _.BirthDate(author: AuthorDto) = author.BirthDate
-    
-    [<GraphQLName("createdAt")>]
-    member _.CreatedAt(author: AuthorDto) = author.CreatedAt
+    /// Nested resolver for categories of this book
+    [<GraphQLName("categories")>]
+    member _.Categories([<Parent>] book: BookDto, [<Service>] queryHandlers: QueryHandlers) : Task<CategoryDto list> = 
+        async {
+            let categoryTasks = 
+                book.CategoryIds 
+                |> List.map (fun categoryId ->
+                    async {
+                        match Guid.TryParse(categoryId) with
+                        | true, guid ->
+                            let! result = queryHandlers.HandleGetCategoryById({ Id = CategoryId guid })
+                            match result with
+                            | Ok category -> return Some (categoryToDto category)
+                            | Error _ -> return None
+                        | false, _ -> return None
+                    })
+            
+            let! categories = Async.Parallel categoryTasks
+            return categories |> Array.choose id |> Array.toList
+        } |> Async.StartAsTask
+
+/// GraphQL Category type extensions for nested resolvers
+[<ExtendObjectType("CategoryDto")>]
+type CategoryTypeExtensions() =
+    /// Nested resolver for books in this category
+    [<GraphQLName("books")>]
+    member _.Books([<Parent>] category: CategoryDto, [<Service>] queryHandlers: QueryHandlers) : Task<BookDto list> = 
+        async {
+            match Guid.TryParse(category.Id) with
+            | true, guid ->
+                let! books = queryHandlers.HandleGetBooksByCategory({ CategoryId = CategoryId guid })
+                return books |> List.map bookToDto
+            | false, _ -> return []
+        } |> Async.StartAsTask
 
 /// GraphQL Category type
 [<ObjectType("Category")>]
@@ -47,6 +95,17 @@ type CategoryType() =
     
     [<GraphQLName("createdAt")>]
     member _.CreatedAt(category: CategoryDto) = category.CreatedAt
+    
+    /// Nested resolver for books in this category
+    [<GraphQLName("books")>]
+    member _.Books(category: CategoryDto, [<Service>] queryHandlers: QueryHandlers) : Task<BookDto list> = 
+        async {
+            match Guid.TryParse(category.Id) with
+            | true, guid ->
+                let! books = queryHandlers.HandleGetBooksByCategory({ CategoryId = CategoryId guid })
+                return books |> List.map bookToDto
+            | false, _ -> return []
+        } |> Async.StartAsTask
 
 /// GraphQL Book type
 [<ObjectType("Book")>]
@@ -89,6 +148,48 @@ type BookType() =
     
     [<GraphQLName("updatedAt")>]
     member _.UpdatedAt(book: BookDto) = book.UpdatedAt
+    
+    /// Nested resolver for authors
+    [<GraphQLName("authors")>]
+    member _.Authors(book: BookDto, [<Service>] queryHandlers: QueryHandlers) : Task<AuthorDto list> = 
+        async {
+            let authorTasks = 
+                book.AuthorIds 
+                |> List.map (fun authorId ->
+                    async {
+                        match Guid.TryParse(authorId) with
+                        | true, guid ->
+                            let! result = queryHandlers.HandleGetAuthorById({ Id = AuthorId guid })
+                            match result with
+                            | Ok author -> return Some (authorToDto author)
+                            | Error _ -> return None
+                        | false, _ -> return None
+                    })
+            
+            let! authors = Async.Parallel authorTasks
+            return authors |> Array.choose id |> Array.toList
+        } |> Async.StartAsTask
+    
+    /// Nested resolver for categories
+    [<GraphQLName("categories")>]
+    member _.Categories(book: BookDto, [<Service>] queryHandlers: QueryHandlers) : Task<CategoryDto list> = 
+        async {
+            let categoryTasks = 
+                book.CategoryIds 
+                |> List.map (fun categoryId ->
+                    async {
+                        match Guid.TryParse(categoryId) with
+                        | true, guid ->
+                            let! result = queryHandlers.HandleGetCategoryById({ Id = CategoryId guid })
+                            match result with
+                            | Ok category -> return Some (categoryToDto category)
+                            | Error _ -> return None
+                        | false, _ -> return None
+                    })
+            
+            let! categories = Async.Parallel categoryTasks
+            return categories |> Array.choose id |> Array.toList
+        } |> Async.StartAsTask
 
 /// GraphQL LendingRecord type
 [<ObjectType("LendingRecord")>]
